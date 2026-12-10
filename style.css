@@ -37,6 +37,12 @@ input:focus, select:focus { outline: 2px solid var(--green); border-color: trans
 .vehicles input:checked + span { border-color: var(--green); background: #fef9c3; }
 .vehicles input:focus-visible + span { outline: 2px solid var(--green); outline-offset: 2px; }
 summary { cursor: pointer; font-weight: 700; }
+.eta { color: var(--green); font-weight: 700; font-size: 15px; }
+.big-eta { font-size: 22px; }
+.install { max-width: 480px; margin: 14px auto 0; padding: 0 14px; }
+.install .btn { width: 100%; }
+.install p { background: #fff; border-radius: 12px; padding: 12px; margin: 8px 0 0; font-size: 15px; }
+.etapick { margin-top: 10px; }
 .group { display: flex; flex-direction: column; gap: 12px; }
 .badge { display: inline-block; font-size: 13px; padding: 1px 8px; border-radius: 12px; background: #dcfce7; color: #14532d; }
 .badge.no { background: #ffedd5; color: #9a3412; }
