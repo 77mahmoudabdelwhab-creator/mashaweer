@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#14532d">
-  <title>مشاوير الكفر الشرقي</title>
+  <title>وصّلني · الكفر الشرقي</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,11 +15,15 @@
     <button id="back" class="back" hidden>→ رجوع</button>
     <img src="icon.svg" alt="" width="40" height="40">
     <div>
-      <h1>مشاوير <span id="village"></span></h1>
+      <h1>وصّلني <span id="village"></span></h1>
       <p>إنت اللي بتحدد السعر</p>
     </div>
   </header>
   <div id="demo" class="demo" hidden>نسخة تجربة: الطلبات مش بتوصل لموبايلات تانية، فماتكتبش رقم بطاقتك الحقيقي. جربها في تابين، واحد راكب وواحد سواق.</div>
+  <div id="install" class="install" hidden>
+    <button class="btn big" id="installBtn">📲 نزّل التطبيق على موبايلك</button>
+    <p id="installHelp" hidden></p>
+  </div>
   <main id="app"></main>
   <div id="toast" role="status" hidden></div>
 
