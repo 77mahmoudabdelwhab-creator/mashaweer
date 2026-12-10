@@ -1,0 +1,11 @@
+{
+  "name": "مشاوير الكفر الشرقي",
+  "short_name": "مشاوير",
+  "start_url": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#f4f5ef",
+  "theme_color": "#14532d",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
