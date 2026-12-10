@@ -8,6 +8,8 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg">
   <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="وصّلني">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,7 +24,7 @@
   <div id="demo" class="demo" hidden>نسخة تجربة: الطلبات مش بتوصل لموبايلات تانية، فماتكتبش رقم بطاقتك الحقيقي. جربها في تابين، واحد راكب وواحد سواق.</div>
   <div id="install" class="install" hidden>
     <button class="btn big" id="installBtn">📲 نزّل التطبيق على موبايلك</button>
-    <p id="installHelp" hidden></p>
+    <div id="installHelp" hidden></div>
   </div>
   <main id="app"></main>
   <div id="toast" role="status" hidden></div>
