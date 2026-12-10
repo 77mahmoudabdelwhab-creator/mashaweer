@@ -31,7 +31,9 @@
   let timer = null;
   let version = 0;     // يلغي أي رد قديم وصل متأخر
   let lastCount = 0;
+  let lastStatus = "";
   let editing = false; // السواق بيعدّل بياناته
+  let myEta = 5;       // آخر مدة وصول السواق اختارها
 
   function toast(msg) {
     toastBox.textContent = msg;
@@ -68,6 +70,7 @@
     clearTimeout(timer);
     const mine = ++version;
     back.hidden = !role;
+    installBox.hidden = installed || !!role; // يظهر في الصفحة الأولى بس
     if (!role) return home();
     try {
       const state = await api.call(role + "_state", { p_token: token(role) });
@@ -92,6 +95,28 @@
   back.onclick = () => setRole(null);
   // في وضع التجربة: أول ما التاب التاني يغيّر حاجة نحدّث على طول
   window.addEventListener("storage", (e) => { if (e.key === "tuktuk_demo_db_v4" && role) refresh(); });
+
+  // ---------- تنزيل التطبيق ----------
+  const installBox = document.getElementById("install");
+  const installHelp = document.getElementById("installHelp");
+  const installed = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+  window.addEventListener("appinstalled", () => installBox.hidden = true);
+  document.getElementById("installBtn").onclick = async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      return;
+    }
+    // المتصفح مش بيدعم الزرار: نشرحله يعملها بإيده
+    installHelp.hidden = false;
+    installHelp.textContent = /iphone|ipad/i.test(navigator.userAgent)
+      ? "على الآيفون: افتح الرابط في Safari، دوس زرار المشاركة، واختار «إضافة إلى الشاشة الرئيسية»."
+      : "افتح الرابط في Chrome (مش جوه واتساب أو فيسبوك)، دوس على التلات نقط ⋮ فوق، واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».";
+  };
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 
   function home() {
     if (!draw("home", `
@@ -119,7 +144,7 @@
         <h2>${s.offers.length ? "عروض السواقين" : "<span class='spin'></span> بندور على سواق..."}</h2>
         ${s.offers.map(o => `
           <div class="card row">
-            <div><b>${esc(o.name)}</b><small>${kind(o)} ${esc(o.plate)} · ${stars(o)}</small>${badge(o)}</div>
+            <div><b>${esc(o.name)}</b><small>${kind(o)} ${esc(o.plate)} · ${stars(o)}</small>${badge(o)}<div class="eta">⏱ يوصلك خلال ${minutes(o.eta)}</div></div>
             <div class="price">${o.price} ج</div>
             <button class="btn" data-offer="${o.id}">موافق</button>
           </div>`).join("")}
@@ -145,8 +170,9 @@
       return;
     }
 
-    if (!draw("go" + r.status + r.id + s.complained, `
+    if (!draw("go" + r.status + r.id + s.complained + r.eta_left, `
       <div class="banner">${r.status === "arrived" ? C.VEHICLES[r.vehicle].icon + " السواق وصل ومستنيك" : "✅ السواق جاي لك"}</div>
+      ${r.status === "accepted" ? etaBox(r.eta_left, "السواق") : ""}
       <div class="card center">
         <h2>${esc(s.driver.name)}</h2>
         <p>${kind(s.driver)} رقم ${esc(s.driver.plate)} · ${stars(s.driver)}</p>
@@ -156,7 +182,9 @@
       ${tripCard(r)}
       ${complaintBox(s.complained)}
       <button class="btn danger" id="cancel">إلغاء الرحلة</button>`)) return;
-    alertUser();
+    // نهز الموبايل لما الحالة تتغير بس، مش كل دقيقة
+    if (lastStatus !== r.status + r.id) alertUser();
+    lastStatus = r.status + r.id;
     bindComplaint(r.id);
     app.querySelector("#cancel").onclick = (e) => { if (confirm("متأكد إنك عايز تلغي؟")) act("ride_cancel", {}, e.target); };
   }
@@ -246,8 +274,9 @@
     const c = s.current;
     if (c) {
       lastCount = 0;
-      if (!draw("cur" + c.status + c.id, `
+      if (!draw("cur" + c.status + c.id + c.eta_left, `
         <div class="banner">✅ الراكب وافق، روح له</div>
+        ${c.status === "accepted" ? etaBox(c.eta_left, "إنت") : ""}
         <div class="card center">
           <h2>${esc(c.name)}</h2>
           ${contact(c.phone)}
@@ -257,7 +286,8 @@
           ? `<button class="btn big" data-status="arrived">أنا وصلت للراكب</button>`
           : `<button class="btn big" data-status="done">خلّصت الرحلة وقبضت ${c.price} ج</button>`}
         <button class="btn danger" data-status="release">اعتذار عن الرحلة</button>`)) return;
-      alertUser();
+      if (lastStatus !== c.status + c.id) alertUser();
+      lastStatus = c.status + c.id;
       app.querySelectorAll("[data-status]").forEach(b => b.onclick = () => {
         if (b.dataset.status === "release" && !confirm("متأكد إنك هتعتذر؟")) return;
         act("ride_progress", { p_status: b.dataset.status }, b);
@@ -268,14 +298,17 @@
     if (s.rides.length > lastCount) alertUser();
     lastCount = s.rides.length;
     // لو بيكتب سعر دلوقتي ما نعيدش رسم الشاشة
-    if (document.activeElement && document.activeElement.name === "counter") return;
+    if (document.activeElement && ["counter", "eta"].includes(document.activeElement.name)) return;
     if (!draw("list" + JSON.stringify(s.rides) + d.trips, `
       <div class="card row"><div><b>أهلاً ${esc(d.name)}</b><small>${kind(d)} · ${stars(d)}</small></div></div>
       <h2>${s.rides.length ? "طلبات مستنية" : "<span class='spin'></span> مفيش طلبات دلوقتي"}</h2>
       ${s.rides.map(r => `
         <div class="card">
           ${trip(r)}
-          ${r.my_offer ? `<p class="sent">بعت عرض بـ ${r.my_offer} ج، مستني رد الراكب</p>` : ""}
+          ${r.my_offer ? `<p class="sent">بعت عرض بـ ${r.my_offer} ج وتوصل خلال ${minutes(r.my_eta)}، مستني رد الراكب</p>` : ""}
+          <label class="etapick">هتوصل للراكب خلال
+            <select name="eta">${C.ETAS.map(m => `<option value="${m}"${m === myEta ? " selected" : ""}>${minutes(m)}</option>`).join("")}</select>
+          </label>
           <button class="btn" data-ride="${r.id}" data-price="${r.price}">موافق على ${r.price} ج</button>
           <form class="counter" data-ride="${r.id}" novalidate>
             <input name="counter" inputmode="numeric" maxlength="4" placeholder="سعر تاني" aria-label="سعر تاني">
@@ -283,13 +316,14 @@
           </form>
         </div>`).join("")}`)) return;
     app.querySelectorAll("button[data-ride]").forEach(b => b.onclick = () =>
-      act("offer_make", { p_ride: +b.dataset.ride, p_price: +b.dataset.price }, b));
+      act("offer_make", { p_ride: +b.dataset.ride, p_price: +b.dataset.price, p_eta: etaOf(b) }, b));
+    app.querySelectorAll("select[name=eta]").forEach(x => x.onchange = () => { myEta = +x.value; x.blur(); });
     app.querySelectorAll("form.counter").forEach(f => f.onsubmit = (e) => {
       e.preventDefault();
       const price = Number(digits(f.counter.value));
       if (!Number.isInteger(price) || price < 5 || price > 5000) return toast("السعر من 5 لـ 5000 جنيه");
       f.counter.blur();
-      act("offer_make", { p_ride: +f.dataset.ride, p_price: price }, f.querySelector("button"));
+      act("offer_make", { p_ride: +f.dataset.ride, p_price: price, p_eta: etaOf(f) }, f.querySelector("button"));
     });
   }
 
@@ -363,6 +397,14 @@
   }
 
   // ---------- أجزاء مشتركة ----------
+  const etaOf = (el) => +el.closest(".card").querySelector("select[name=eta]").value;
+  function minutes(n) {
+    return n >= 3 && n <= 10 ? n + " دقايق" : n + " دقيقة";
+  }
+  function etaBox(left, who) {
+    if (left == null) return "";
+    return `<div class="card center eta big-eta">${left > 0 ? `⏱ فاضل حوالي ${minutes(left)}` : `⏱ المفروض ${who} على وصول`}</div>`;
+  }
   function rules(list) {
     return `<ul class="rules">${list.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
   }
