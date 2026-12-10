@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14532d">
+  <title>مشاوير الكفر الشرقي</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <button id="back" class="back" hidden>→ رجوع</button>
+    <img src="icon.svg" alt="" width="40" height="40">
+    <div>
+      <h1>مشاوير <span id="village"></span></h1>
+      <p>إنت اللي بتحدد السعر</p>
+    </div>
+  </header>
+  <div id="demo" class="demo" hidden>نسخة تجربة: الطلبات مش بتوصل لموبايلات تانية، فماتكتبش رقم بطاقتك الحقيقي. جربها في تابين، واحد راكب وواحد سواق.</div>
+  <main id="app"></main>
+  <div id="toast" role="status" hidden></div>
+
+  <script src="config.js"></script>
+  <script src="backend.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
