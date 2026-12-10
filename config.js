@@ -2,8 +2,8 @@
 window.CONFIG = {
   // سيب الاتنين فاضيين = وضع التجربة (على جهاز واحد)
   // حطهم من Supabase = الموقع يشتغل بين كل الموبايلات
-  SUPABASE_URL: "",
-  SUPABASE_KEY: "",
+  SUPABASE_URL: "https://caaewrocwrmlwagtgtdx.supabase.co",
+  SUPABASE_KEY: "sb_publishable_HqRIz3jMxB9Gxj0x8UqwRQ_Z9jhh2_6",
 
   VILLAGE: "الكفر الشرقي",
 
