@@ -103,6 +103,9 @@
   let installPrompt = null;
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
   window.addEventListener("appinstalled", () => installBox.hidden = true);
+  // الآيفون (والآيباد الجديد بيقول إنه ماك بس بيشتغل باللمس)
+  const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (ios()) document.getElementById("installBtn").textContent = "📲 إزاي تنزله على الآيفون";
   document.getElementById("installBtn").onclick = async () => {
     if (installPrompt) {
       installPrompt.prompt();
@@ -112,9 +115,17 @@
     }
     // المتصفح مش بيدعم الزرار: نشرحله يعملها بإيده
     installHelp.hidden = false;
-    installHelp.textContent = /iphone|ipad/i.test(navigator.userAgent)
-      ? "على الآيفون: افتح الرابط في Safari، دوس زرار المشاركة، واختار «إضافة إلى الشاشة الرئيسية»."
-      : "افتح الرابط في Chrome (مش جوه واتساب أو فيسبوك)، دوس على التلات نقط ⋮ فوق، واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».";
+    if (ios()) {
+      installHelp.innerHTML = `الآيفون مش بينزله بضغطة واحدة، اعمل كده:
+        <ol>
+          <li>افتح الرابط في <b>Safari</b> (البوصلة الزرقا). لو فاتحه من واتساب، انسخ الرابط والصقه في Safari.</li>
+          <li>دوس زرار <b>المشاركة</b>: مربع طالع منه سهم لفوق، تحت في نص الشاشة. لو مش ظاهر دوس على <b>•••</b> الأول.</li>
+          <li>انزل لتحت في القايمة واختار <b>«إضافة إلى الشاشة الرئيسية»</b> (Add to Home Screen).</li>
+          <li>دوس <b>«إضافة»</b> فوق. هتلاقي أيقونة «وصّلني» على الشاشة.</li>
+        </ol>`;
+      return;
+    }
+    installHelp.textContent = "افتح الرابط في Chrome (مش جوه واتساب أو فيسبوك)، دوس على التلات نقط ⋮ فوق، واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».";
   };
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 
