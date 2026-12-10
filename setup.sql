@@ -42,7 +42,9 @@ create table if not exists rides (
   driver_id bigint references drivers(id),
   stars int check (stars between 1 and 5),
   created_at timestamptz not null default now(),
-  opened_at timestamptz not null default now()
+  opened_at timestamptz not null default now(),
+  eta int,
+  accepted_at timestamptz
 );
 create index if not exists rides_token on rides(token);
 create index if not exists rides_status on rides(status, opened_at);
@@ -52,6 +54,7 @@ create table if not exists offers (
   ride_id bigint not null references rides(id) on delete cascade,
   driver_id bigint not null references drivers(id) on delete cascade,
   price int not null check (price between 5 and 5000),
+  eta int not null default 10 check (eta between 1 and 120),   -- يوصل خلال كام دقيقة
   unique (ride_id, driver_id)
 );
 
@@ -91,13 +94,15 @@ begin
     return jsonb_build_object('ride', null);
   end if;
   return jsonb_build_object(
-    'ride', jsonb_build_object('id', r.id, 'vehicle', r.vehicle, 'from', r.from_place, 'to', r.to_place,
+    'ride', jsonb_build_object('id', r.id,
+                               'eta_left', greatest(0, ceil(r.eta - extract(epoch from now() - r.accepted_at) / 60))::int,
+                               'vehicle', r.vehicle, 'from', r.from_place, 'to', r.to_place,
                                'seats', r.seats, 'price', r.price, 'status', r.status),
     'driver', (select driver_card(d.id) || jsonb_build_object('phone', d.phone)
                from drivers d where d.id = r.driver_id),
     'complained', exists (select 1 from complaints where ride_id = r.id),
     'offers', coalesce((
-      select jsonb_agg(driver_card(o.driver_id) || jsonb_build_object('id', o.id, 'price', o.price) order by o.price)
+      select jsonb_agg(driver_card(o.driver_id) || jsonb_build_object('id', o.id, 'price', o.price, 'eta', o.eta) order by o.price)
       from offers o join drivers d on d.id = o.driver_id and d.approved and coalesce(d.license_expiry >= current_date, true)
       where o.ride_id = r.id and r.status = 'open'
         and not exists (select 1 from rides x where x.driver_id = o.driver_id and x.status in ('accepted','arrived'))
@@ -150,7 +155,8 @@ begin
   if exists (select 1 from rides where driver_id = o.driver_id and status in ('accepted','arrived')) then
     raise exception 'السواق ده بقى مشغول، اختار غيره';
   end if;
-  update rides set status = 'accepted', driver_id = o.driver_id, price = o.price where id = r.id;
+  update rides set status = 'accepted', driver_id = o.driver_id, price = o.price,
+    eta = o.eta, accepted_at = now() where id = r.id;
   delete from offers where driver_id = o.driver_id and ride_id <> r.id;
 end $$;
 
@@ -229,17 +235,19 @@ begin
         'guarantor_name', d.guarantor_name, 'guarantor_phone', d.guarantor_phone,
         'license_no', d.license_no, 'license_expiry', d.license_expiry),
     'current', case when cur.id is null then null else jsonb_build_object(
-        'id', cur.id, 'vehicle', cur.vehicle, 'name', cur.name, 'phone', cur.phone, 'from', cur.from_place, 'to', cur.to_place,
+        'id', cur.id,
+        'eta_left', greatest(0, ceil(cur.eta - extract(epoch from now() - cur.accepted_at) / 60))::int,
+        'vehicle', cur.vehicle, 'name', cur.name, 'phone', cur.phone, 'from', cur.from_place, 'to', cur.to_place,
         'seats', cur.seats, 'price', cur.price, 'note', cur.note, 'status', cur.status) end,
     'rides', case when cur.id is not null or not d.approved or coalesce(d.license_expiry < current_date, false) then '[]'::jsonb else coalesce((
         select jsonb_agg(jsonb_build_object(
           'id', r.id, 'vehicle', r.vehicle, 'from', r.from_place, 'to', r.to_place, 'seats', r.seats, 'price', r.price,
-          'note', r.note, 'my_offer', o.price) order by r.id desc)
+          'note', r.note, 'my_offer', o.price, 'my_eta', o.eta) order by r.id desc)
         from rides r left join offers o on o.ride_id = r.id and o.driver_id = d.id
         where r.status = 'open' and r.vehicle = d.vehicle and r.opened_at > now() - interval '20 minutes'), '[]'::jsonb) end);
 end $$;
 
-create or replace function offer_make(p_token uuid, p_ride bigint, p_price int) returns void
+create or replace function offer_make(p_token uuid, p_ride bigint, p_price int, p_eta int default 10) returns void
 language plpgsql security definer set search_path = public as $$
 declare d drivers;
 begin
@@ -253,8 +261,8 @@ begin
                  and opened_at > now() - interval '20 minutes') then
     raise exception 'الطلب ده راح خلاص';
   end if;
-  insert into offers (ride_id, driver_id, price) values (p_ride, d.id, p_price)
-  on conflict (ride_id, driver_id) do update set price = excluded.price;
+  insert into offers (ride_id, driver_id, price, eta) values (p_ride, d.id, p_price, p_eta)
+  on conflict (ride_id, driver_id) do update set price = excluded.price, eta = excluded.eta;
 end $$;
 
 create or replace function ride_progress(p_token uuid, p_status text) returns void
@@ -279,6 +287,6 @@ revoke execute on function driver_card(bigint) from public, anon, authenticated;
 grant execute on function
   passenger_state(uuid), ride_create(uuid,text,text,text,text,int,int,text,text), ride_raise(uuid),
   ride_cancel(uuid), offer_accept(uuid,bigint), ride_rate(uuid,bigint,int),
-  driver_register(uuid,text,text,text,text,text,text,date,boolean,boolean,text,text), driver_state(uuid), offer_make(uuid,bigint,int),
+  driver_register(uuid,text,text,text,text,text,text,date,boolean,boolean,text,text), driver_state(uuid), offer_make(uuid,bigint,int,int),
   ride_progress(uuid,text), complaint_add(uuid,bigint,text,text)
 to anon;
