@@ -44,6 +44,9 @@
   const active = (r) => r.status === "accepted" || r.status === "arrived";
   const fresh = (r) => r.status === "open" && Date.now() - r.created < OPEN_MINUTES * 60000;
 
+  // فاضل كام دقيقة على المعاد اللي السواق قاله
+  const etaLeft = (r) => r.accepted_at ? Math.max(0, Math.ceil(r.eta - (Date.now() - r.accepted_at) / 60000)) : null;
+
   function driverCard(db, d) {
     const rated = db.rides.filter(r => r.driver_id === d.id && r.stars);
     return {
@@ -62,13 +65,13 @@
       if (!show) return { ride: null };
       const d = db.drivers.find(x => x.id === mine.driver_id);
       return {
-        ride: { id: mine.id, vehicle: mine.vehicle, from: mine.from, to: mine.to, seats: mine.seats, price: mine.price, status: mine.status },
+        ride: { id: mine.id, eta_left: etaLeft(mine), vehicle: mine.vehicle, from: mine.from, to: mine.to, seats: mine.seats, price: mine.price, status: mine.status },
         driver: d ? { ...driverCard(db, d), phone: d.phone } : null,
         complained: db.complaints.some(c => c.ride_id === mine.id),
         offers: mine.status !== "open" ? [] : db.offers
           .filter(o => o.ride_id === mine.id && allowed(db.drivers.find(x => x.id === o.driver_id)))
           .filter(o => !db.rides.some(r => r.driver_id === o.driver_id && active(r)))
-          .map(o => ({ id: o.id, price: o.price, ...driverCard(db, db.drivers.find(x => x.id === o.driver_id)) }))
+          .map(o => ({ id: o.id, price: o.price, eta: o.eta, ...driverCard(db, db.drivers.find(x => x.id === o.driver_id)) }))
           .sort((a, b) => a.price - b.price)
       };
     },
@@ -92,7 +95,7 @@
       const r = db.rides.find(r => r.id === o.ride_id && r.token === a.p_token && fresh(r)) || fail("الطلب مش متاح");
       if (!allowed(db.drivers.find(x => x.id === o.driver_id))) fail("السواق ده مش متاح");
       if (db.rides.some(x => x.driver_id === o.driver_id && active(x))) fail("السواق ده بقى مشغول، اختار غيره");
-      Object.assign(r, { status: "accepted", driver_id: o.driver_id, price: o.price });
+      Object.assign(r, { status: "accepted", driver_id: o.driver_id, price: o.price, eta: o.eta, accepted_at: Date.now() });
       db.offers = db.offers.filter(x => x.driver_id !== o.driver_id || x.ride_id === r.id);
     },
     ride_rate(db, a) {
@@ -136,10 +139,10 @@
           national_id: d.national_id, license_no: d.license_no, license_expiry: d.license_expiry,
           guarantor_name: d.guarantor_name, guarantor_phone: d.guarantor_phone
         },
-        current: cur ? { id: cur.id, vehicle: cur.vehicle, name: cur.name, phone: cur.phone, from: cur.from, to: cur.to, seats: cur.seats, price: cur.price, note: cur.note, status: cur.status } : null,
+        current: cur ? { id: cur.id, eta_left: etaLeft(cur), vehicle: cur.vehicle, name: cur.name, phone: cur.phone, from: cur.from, to: cur.to, seats: cur.seats, price: cur.price, note: cur.note, status: cur.status } : null,
         rides: cur || !allowed(d) ? [] : db.rides.filter(r => fresh(r) && r.vehicle === d.vehicle).map(r => {
           const o = db.offers.find(o => o.ride_id === r.id && o.driver_id === d.id);
-          return { id: r.id, vehicle: r.vehicle, from: r.from, to: r.to, seats: r.seats, price: r.price, note: r.note, my_offer: o ? o.price : null };
+          return { id: r.id, vehicle: r.vehicle, from: r.from, to: r.to, seats: r.seats, price: r.price, note: r.note, my_offer: o ? o.price : null, my_eta: o ? o.eta : null };
         }).reverse()
       };
     },
@@ -150,8 +153,8 @@
       if (db.rides.some(r => r.driver_id === d.id && active(r))) fail("خلّص رحلتك الحالية الأول");
       if (!db.rides.some(r => r.id === a.p_ride && r.vehicle === d.vehicle && fresh(r))) fail("الطلب ده راح خلاص");
       const o = db.offers.find(o => o.ride_id === a.p_ride && o.driver_id === d.id);
-      if (o) o.price = a.p_price;
-      else db.offers.push({ id: ++db.seq, ride_id: a.p_ride, driver_id: d.id, price: a.p_price });
+      if (o) Object.assign(o, { price: a.p_price, eta: a.p_eta });
+      else db.offers.push({ id: ++db.seq, ride_id: a.p_ride, driver_id: d.id, price: a.p_price, eta: a.p_eta });
     },
     ride_progress(db, a) {
       const d = myDriver(db, a.p_token) || fail("سجّل الأول");
